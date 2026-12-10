@@ -17,6 +17,7 @@ import (
 	"github.com/containers/podman/v5/pkg/machine"
 	"github.com/containers/podman/v5/pkg/machine/cloudinit"
 	"github.com/containers/podman/v5/pkg/machine/define"
+	"github.com/containers/podman/v5/pkg/machine/hostdisplay"
 	"github.com/containers/podman/v5/pkg/machine/ignition"
 	"github.com/containers/podman/v5/pkg/machine/qemu/command"
 	"github.com/containers/podman/v5/pkg/machine/sockets"
@@ -195,9 +196,10 @@ func (q *QEMUStubber) StartVM(mc *vmconfigs.MachineConfig) (func() error, func()
 
 	cmdLine := q.Command
 
-	// Disable graphic window when not in debug mode
-	// Done in start, so we're not stuck with the debug level we used on init
-	if !logrus.IsLevelEnabled(logrus.DebugLevel) {
+	// Disable the graphic window unless debug logging is requested and this
+	// host looks like it can present a UI.
+	// Done in start, so we're not stuck with the debug level we used on init.
+	if !logrus.IsLevelEnabled(logrus.DebugLevel) || !hostdisplay.UIAvailable() {
 		cmdLine.SetDisplay("none")
 	}
 
