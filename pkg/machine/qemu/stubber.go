@@ -58,6 +58,27 @@ func (q *QEMUStubber) RequireExclusiveActive() bool {
 	return exclusiveActive
 }
 
+// ensureSerialLogPath returns the serial log VMFile for the machine,
+// allocating one if it does not exist yet. Machines created before the
+// serial log was introduced will not have one in their config, so a
+// deterministic path inside the runtime directory is used instead.
+func (q *QEMUStubber) ensureSerialLogPath(mc *vmconfigs.MachineConfig) (*define.VMFile, error) {
+	if mc.QEMUHypervisor.SerialLogPath != nil {
+		return mc.QEMUHypervisor.SerialLogPath, nil
+	}
+
+	runtimeDir, err := mc.RuntimeDir()
+	if err != nil {
+		return nil, err
+	}
+	serialLog, err := runtimeDir.AppendToNewVMFile(mc.Name+"_serial.log", nil)
+	if err != nil {
+		return nil, err
+	}
+	mc.QEMUHypervisor.SerialLogPath = serialLog
+	return serialLog, nil
+}
+
 func (q *QEMUStubber) setQEMUCommandLine(mc *vmconfigs.MachineConfig) error {
 	qemuBinary, err := FindQEMUBinary()
 	if err != nil {
@@ -65,6 +86,11 @@ func (q *QEMUStubber) setQEMUCommandLine(mc *vmconfigs.MachineConfig) error {
 	}
 
 	q.QEMUPidPath = mc.QEMUHypervisor.QEMUPidPath
+	serialLog, err := q.ensureSerialLogPath(mc)
+	if err != nil {
+		return fmt.Errorf("unable to allocate serial log file: %w", err)
+	}
+	q.SerialLogPath = serialLog
 
 	q.Command = command.NewQemuBuilder(qemuBinary, q.addArchOptions(nil))
 	q.Command.SetBootableImage(mc.ImagePath.GetPath())
@@ -102,6 +128,15 @@ func (q *QEMUStubber) setQEMUCommandLine(mc *vmconfigs.MachineConfig) error {
 		q.Command.SetSerialPort(*readySocket, mc.Name)
 	}
 
+	// Always capture the guest's serial console to a file so headless and
+	// remote/CI environments have something to inspect when boot fails.
+	if serialLog := mc.QEMUHypervisor.SerialLogPath; serialLog != nil {
+		if err := os.WriteFile(serialLog.GetPath(), nil, 0o600); err != nil {
+			return fmt.Errorf("unable to truncate serial log file %q: %w", serialLog.GetPath(), err)
+		}
+		q.Command.SetSerialFile(serialLog.GetPath())
+	}
+
 	q.Command.SetPidFile(*mc.QEMUHypervisor.QEMUPidPath)
 	q.Command.SetUSBHostPassthrough(mc.Resources.USBs)
 
@@ -127,8 +162,14 @@ func (q *QEMUStubber) CreateVM(opts define.CreateVMOpts, mc *vmconfigs.MachineCo
 		return err
 	}
 
+	serialLogPath, err := machineRuntimeDir.AppendToNewVMFile(mc.Name+"_serial.log", nil)
+	if err != nil {
+		return err
+	}
+
 	mc.QEMUHypervisor = &qemuConfig
 	mc.QEMUHypervisor.QEMUPidPath = qemuPidPath
+	mc.QEMUHypervisor.SerialLogPath = serialLogPath
 	return q.resizeDisk(mc.Resources.DiskSize, mc.ImagePath)
 }
 
@@ -197,7 +238,8 @@ func (q *QEMUStubber) StartVM(mc *vmconfigs.MachineConfig) (func() error, func()
 	cmdLine := q.Command
 
 	// Disable the graphic window unless debug logging is requested and this
-	// host looks like it can present a UI.
+	// host looks like it can present a UI. On headless/remote machines the
+	// serial log file (always enabled) is the way to see the console output.
 	// Done in start, so we're not stuck with the debug level we used on init.
 	if !logrus.IsLevelEnabled(logrus.DebugLevel) || !hostdisplay.UIAvailable() {
 		cmdLine.SetDisplay("none")
