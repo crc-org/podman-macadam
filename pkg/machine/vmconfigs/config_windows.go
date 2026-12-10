@@ -26,6 +26,8 @@ type QEMUConfig struct {
 	QMPMonitor command.Monitor
 	// QEMUPidPath is where to write the PID for QEMU when running
 	QEMUPidPath *define.VMFile
+	// SerialLogPath is the file the guest's serial console output is written to
+	SerialLogPath *define.VMFile
 }
 
 // Stubs

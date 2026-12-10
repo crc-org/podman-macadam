@@ -89,6 +89,14 @@ func (q *QemuCmd) SetSerialPort(readySocket define.VMFile, name string) {
 		"-device", "virtserialport,chardev=a"+name+"_ready"+",name=org.fedoraproject.port.0")
 }
 
+// SetSerialFile redirects the guest's serial console output to a file on the host.
+// Unlike the virtio-serial readiness channel, this captures the primary
+// (isa-serial / virtio console) console output, which is useful for debugging
+// machines on headless hosts.
+func (q *QemuCmd) SetSerialFile(path string) {
+	*q = append(*q, "-serial", "file:"+path)
+}
+
 // SetPidFile sets the path where to write QEMU PID
 func (q *QemuCmd) SetPidFile(vmPidFile define.VMFile) {
 	*q = append(*q, "-pidfile", vmPidFile.GetPath())

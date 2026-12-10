@@ -237,9 +237,22 @@ func (q *QEMUStubber) stopLocked(mc *vmconfigs.MachineConfig, hardStop bool) err
 
 // Remove deletes all the files associated with a machine including the image itself
 func (q *QEMUStubber) Remove(mc *vmconfigs.MachineConfig) ([]string, func() error, error) {
+	// Machines created before the serial log existed will have no persisted
+	// path; the serial log is written to a deterministic path at start time,
+	// so make sure it gets removed as well.
+	if mc.QEMUHypervisor.SerialLogPath == nil {
+		if runtimeDir, err := mc.RuntimeDir(); err == nil {
+			mc.QEMUHypervisor.SerialLogPath, _ = runtimeDir.AppendToNewVMFile(mc.Name+"_serial.log", nil)
+		}
+	}
+
 	qemuRmFiles := []string{
 		mc.QEMUHypervisor.QEMUPidPath.GetPath(),
 		mc.QEMUHypervisor.QMPMonitor.Address.GetPath(),
+	}
+
+	if mc.QEMUHypervisor.SerialLogPath != nil {
+		qemuRmFiles = append(qemuRmFiles, mc.QEMUHypervisor.SerialLogPath.GetPath())
 	}
 
 	cloudinitISO, err := cloudinit.GetCloudInitISOVMFile(mc)
@@ -255,6 +268,12 @@ func (q *QEMUStubber) Remove(mc *vmconfigs.MachineConfig) ([]string, func() erro
 
 		if err := mc.QEMUHypervisor.QMPMonitor.Address.Delete(); err != nil {
 			errs = append(errs, err)
+		}
+
+		if mc.QEMUHypervisor.SerialLogPath != nil {
+			if err := mc.QEMUHypervisor.SerialLogPath.Delete(); err != nil {
+				errs = append(errs, err)
+			}
 		}
 
 		if cloudinitISO != nil {

@@ -46,7 +46,10 @@ func TestQemuCmd(t *testing.T) {
 	cmd.SetQmpMonitor(monitor)
 	err = cmd.SetNetwork(vlanSocket)
 	assert.NoError(t, err)
-	cmd.SetSerialPort(*readySocket, *vmPidFile, "test-machine")
+	cmd.SetSerialPort(*readySocket, "test-machine")
+	serialFilePath := t.TempDir() + "serial.log"
+	cmd.SetPidFile(*vmPidFile)
+	cmd.SetSerialFile(serialFilePath)
 	cmd.SetBootableImage(bootableImagePath)
 	cmd.SetDisplay("none")
 
@@ -64,6 +67,7 @@ func TestQemuCmd(t *testing.T) {
 		"-chardev", fmt.Sprintf("socket,path=%s,server=on,wait=off,id=atest-machine_ready", readySocketPath),
 		"-device", "virtserialport,chardev=atest-machine_ready,name=org.fedoraproject.port.0",
 		"-pidfile", vmPidFilePath,
+		"-serial", fmt.Sprintf("file:%s", serialFilePath),
 		"-drive", fmt.Sprintf("if=virtio,file=%s", bootableImagePath),
 		"-display", "none"}
 
