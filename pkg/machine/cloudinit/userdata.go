@@ -11,12 +11,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// User is a cloud-init users entry. Fields are omitted when empty so that a
+// partial entry merged with custom user-data only sets the fields it carries.
 type User struct {
 	Name    string   `yaml:"name"`
-	Sudo    string   `yaml:"sudo"`
-	Shell   string   `yaml:"shell"`
-	Groups  []string `yaml:"groups"`
-	SSHKeys []string `yaml:"ssh_authorized_keys"`
+	UID     *int     `yaml:"uid,omitempty"`
+	Sudo    string   `yaml:"sudo,omitempty"`
+	Shell   string   `yaml:"shell,omitempty"`
+	Groups  []string `yaml:"groups,omitempty"`
+	SSHKeys []string `yaml:"ssh_authorized_keys,omitempty"`
 }
 
 type WriteFile struct {
